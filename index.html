@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>KINZCam - Kinetic Gesture Fun</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght=400;500;600;700&amp;display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        body { font-family: 'Quicksand', sans-serif; overflow-x: hidden; background-color: #fff8f9; }
+        .gummy-depth { box-shadow: inset 2px 2px 0px rgba(255, 255, 255, 0.8), inset -2px -2px 0px rgba(0, 0, 0, 0.05); }
+        .floating-bubble { animation: float 3s ease-in-out infinite; }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        .sparkle-pulse { animation: sparkle 2s ease-in-out infinite; }
+        @keyframes sparkle { 0%, 100% { opacity: 0.8; transform: scale(1); } 50% { opacity: 1; transform: scale(1.1); } }
+        .gesture-reticle { border: 4px solid #8ff6d0; animation: pulse-reticle 2s infinite; display: none; }
+        @keyframes pulse-reticle { 0% { transform: scale(1); opacity: 1; border-color: #8ff6d0; } 50% { transform: scale(1.2); opacity: 0.5; border-color: #ff85c1; } 100% { transform: scale(1); opacity: 1; border-color: #8ff6d0; } }
+        
+        /* Maksimalkan video agar mengisi penuh kontur rasio di HP maupun laptop */
+        .video-wrapper video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); transition: filter 0.2s ease; }
+        #filter-overlay { pointer-events: none; mix-blend-mode: color; transition: background-color 0.3s ease; }
+    </style>
+    <script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "inverse-surface": "#362e33", "on-secondary-fixed-variant": "#00513d", "on-secondary-fixed": "#002117", "on-tertiary-fixed": "#1c1d00", "on-primary-fixed": "#3d0025", "secondary": "#006c52", "surface-container-highest": "#eddfe5", "secondary-container": "#8ff6d0", "primary-container": "#ff85c1", "on-primary-container": "#791651", "outline": "#877179", "surface": "#fff8f9", "on-tertiary-container": "#424402", "surface-container-lowest": "#ffffff", "inverse-on-surface": "#fcedf3", "surface-dim": "#e5d6dc", "on-surface": "#21191e", "on-error-container": "#93000a", "inverse-primary": "#ffafd2", "background": "#fff8f9", "outline-variant": "#d9c0c9", "on-secondary-container": "#007257", "on-tertiary-fixed-variant": "#484a07", "surface-container-high": "#f3e4ea", "tertiary-fixed": "#e5e796", "surface-container": "#f9eaf0", "on-error": "#ffffff", "primary": "#9f376f", "tertiary-fixed-dim": "#c9cb7d", "surface-variant": "#eddfe5", "on-secondary": "#ffffff", "primary-fixed-dim": "#ffafd2", "surface-bright": "#fff8f9", "tertiary-container": "#b0b266", "tertiary": "#5f621f", "error": "#ba1a1a", "secondary-fixed-dim": "#73d9b5", "error-container": "#ffdad6", "on-background": "#21191e", "on-primary-fixed-variant": "#811d57", "on-surface-variant": "#544249", "secondary-fixed": "#8ff6d0", "surface-tint": "#9f376f", "on-tertiary": "#ffffff", "on-primary": "#ffffff", "surface-container-low": "#fff0f6", "primary-fixed": "#ffd8e7"
+              },
+              "borderRadius": { "DEFAULT": "1rem", "lg": "2rem", "xl": "3rem", "full": "9999px" },
+              "spacing": { "gutter": "16px", "container-padding": "24px", "unit": "8px", "element-gap": "12px" }
+            },
+          },
+        }
+    </script>
+</head>
+<body class="bg-surface text-on-surface selection:bg-primary-container selection:text-on-primary-container">
+
+<!-- Audio Player Tersembunyi (Mengarah ke folder static Flask) -->
+<audio id="bg-music" loop src="{{ url_for('static', filename='Foto_kita.mp3') }}"></audio>
+
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 flex justify-between items-center px-gutter py-unit bg-surface/80 backdrop-blur-md border-b-2 border-outline-variant/30 shadow-[0px_10px_20px_rgba(159,55,111,0.1)] rounded-b-lg">
+    <div class="flex items-center gap-2">
+        <div class="w-10 h-10 bg-primary-container rounded-full flex items-center justify-center shadow-sm">
+            <span class="material-symbols-outlined text-on-primary-container" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+        </div>
+        <h1 class="font-headline-md text-headline-md text-primary drop-shadow-sm">KINZCam</h1>
+    </div>
+    <div class="flex items-center gap-4">
+        <!-- Widget Musik Mini di Header -->
+        <button id="music-toggle-btn" class="flex items-center gap-2 bg-primary-fixed text-on-primary-fixed px-3 py-1.5 rounded-full text-[12px] font-bold shadow-sm border border-primary/20 hover:scale-105 active:scale-95 transition-transform">
+            <span id="music-icon" class="material-symbols-outlined text-[16px]">play_arrow</span>
+            <span>Foto Kita Blur 🎵</span>
+        </button>
+        <button class="w-10 h-10 flex items-center justify-center text-primary hover:scale-110 transition-transform active:scale-95">
+            <span class="material-symbols-outlined">face</span>
+        </button>
+    </div>
+</header>
+
+<!-- Main Content Canvas -->
+<main class="min-h-screen pt-24 pb-16 px-container-padding flex flex-col items-center justify-center relative overflow-hidden">
+    <!-- Decorative Elements -->
+    <div class="absolute top-20 left-10 opacity-20 floating-bubble">
+        <span class="material-symbols-outlined text-primary text-[120px]" style="font-variation-settings: 'FILL' 1;">favorite</span>
+    </div>
+    <div class="absolute bottom-20 right-10 opacity-20 floating-bubble" style="animation-delay: 1.5s;">
+        <span class="material-symbols-outlined text-secondary text-[100px]" style="font-variation-settings: 'FILL' 1;">cloud</span>
+    </div>
+
+    <!-- Camera Feed Container (Aspek Rasio Adaptif Laptop vs HP) -->
+    <section class="w-full max-w-4xl relative z-10 px-2 md:px-0">
+        <!-- Di HP otomatis aspect-3/4 (portrait tegak penuh), di laptop aspect-video (landscape lebar) -->
+        <div class="aspect-[3/4] md:aspect-video w-full rounded-xl overflow-hidden relative shadow-[0px_20px_50px_rgba(159,55,111,0.2)] bg-surface-container border-4 border-white gummy-depth video-wrapper">
+            
+            <video id="webcam" autoplay playsinline muted></video>
+            
+            <!-- Filter Layer Overlay -->
+            <div id="filter-overlay" class="absolute inset-0 z-10"></div>
+
+            <!-- Overlay Bubble Penunjuk (Responsif di HP) -->
+            <div class="absolute top-4 left-1/2 -translate-x-1/2 z-20 w-[90%] md:w-auto">
+                <div class="bg-white/70 backdrop-blur-md border border-white px-4 py-2.5 md:px-6 md:py-3 rounded-full shadow-lg flex items-center justify-center gap-2 md:gap-3">
+                    <span class="material-symbols-outlined text-primary sparkle-pulse" style="font-variation-settings: 'FILL' 1;">front_hand</span>
+                    <p class="text-[12px] md:text-label-lg text-on-surface whitespace-nowrap font-bold">Angkat 2 jari untuk efek blur ya! ✨</p>
+                </div>
+            </div>
+
+            <!-- Circle Target Reticle -->
+            <div id="reticle" class="absolute w-16 h-16 md:w-20 md:h-20 rounded-full gesture-reticle pointer-events-none flex items-center justify-center z-20">
+                <div class="w-2 h-2 bg-secondary-fixed rounded-full"></div>
+            </div>
+
+            <!-- Status Bar Bawah Kamera -->
+            <div class="absolute bottom-4 left-4 right-4 md:bottom-6 md:left-6 md:right-6 flex justify-between items-center z-20">
+                <div class="flex gap-1.5 md:gap-2">
+                    <div class="bg-secondary-container/80 backdrop-blur-sm px-2.5 py-0.5 md:px-3 md:py-1 rounded-full text-on-secondary-container text-[10px] md:text-[12px] font-semibold border border-white/50">LIVE REC</div>
+                    <div id="active-mode-tag" class="bg-tertiary-container/80 backdrop-blur-sm px-2.5 py-0.5 md:px-3 md:py-1 rounded-full text-on-tertiary-container text-[10px] md:text-[12px] font-semibold border border-white/50">MODE: ORIGINAL</div>
+                </div>
+                <span class="material-symbols-outlined text-white drop-shadow-md text-[20px] md:text-[24px]">battery_full</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Playful Control Panel -->
+    <section class="mt-4 w-full max-w-4xl flex flex-col md:flex-row items-center justify-between gap-8 bg-surface-container/50 backdrop-blur-lg p-6 rounded-xl border border-white/40 shadow-sm relative z-20">
+        <!-- Blur Slider -->
+        <div class="flex flex-col gap-2 w-full md:w-1/3">
+            <div class="flex justify-between items-center mb-1">
+                <span class="font-label-lg text-label-lg text-primary flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[18px]">favorite</span> Blur Intensity
+                </span>
+                <span class="text-[14px] text-on-surface-variant font-bold" id="blur-value">40%</span>
+            </div>
+            <input class="w-full h-4 bg-primary-fixed rounded-full appearance-none cursor-pointer accent-primary hover:accent-on-primary-fixed-variant transition-all" id="blur-slider" max="100" min="0" type="range" value="40"/>
+        </div>
+
+        <!-- Big Capture Button -->
+        <div class="flex-shrink-0">
+            <button class="group relative w-24 h-24 bg-primary rounded-full flex items-center justify-center shadow-[0px_10px_20px_rgba(159,55,111,0.4)] hover:scale-110 active:scale-90 transition-all duration-300 border-4 border-white overflow-hidden" id="capture-btn">
+                <div class="absolute inset-0 bg-gradient-to-tr from-primary via-primary-container to-primary opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                <span class="material-symbols-outlined text-white text-[40px] relative z-10" style="font-variation-settings: 'FILL' 1;">radio_button_checked</span>
+            </button>
+            <div class="mt-2 text-center">
+                <span class="text-primary font-bold text-[14px]">CAPTURE</span>
+            </div>
+        </div>
+
+        <!-- Filter Chips -->
+        <div class="flex flex-wrap gap-2 w-full md:w-1/3 justify-center md:justify-end">
+            <button id="btn-softmint" class="bg-secondary-container text-on-secondary-container px-4 py-2 rounded-full text-[12px] font-semibold gummy-depth hover:scale-105 active:scale-95 transition-all border-2 border-transparent">Soft Mint</button>
+            <button id="btn-honeybee" class="bg-tertiary-fixed text-on-tertiary-fixed px-4 py-2 rounded-full text-[12px] font-semibold gummy-depth hover:scale-105 active:scale-95 transition-all border-2 border-transparent">Honey Bee</button>
+            <button id="btn-dreampink" class="bg-primary-fixed text-on-primary-fixed px-4 py-2 rounded-full text-[12px] font-semibold gummy-depth hover:scale-105 active:scale-95 transition-all border-2 border-transparent">Dream Pink</button>
+        </div>
+    </section>
+
+    <!-- Bento Grid Mini & Preview Section -->
+    <section class="mt-8 w-full max-w-4xl grid grid-cols-1 md:grid-cols-3 gap-gutter z-10">
+        <!-- Kotak Preview Sementara (Ditimpa otomatis kalau capture ulang) -->
+        <div class="col-span-1 bg-white p-4 rounded-xl shadow-sm border border-outline-variant/20 flex flex-col gap-3 gummy-depth items-center justify-center min-h-[180px]">
+            <h3 class="font-bold text-[14px] text-primary self-start">Hasil Capture Sementara 📸</h3>
+            <div id="preview-box" class="w-full aspect-video bg-slate-100 rounded-lg overflow-hidden flex items-center justify-center border border-dashed border-slate-300 relative">
+                <span id="preview-placeholder" class="text-[12px] text-slate-400">Belum ada foto</span>
+                <img id="preview-img" class="w-full h-full object-cover hidden" alt="Preview capture">
+            </div>
+            <button id="download-btn" disabled class="w-full bg-slate-300 text-white font-bold py-2 rounded-full text-[12px] transition-all flex items-center justify-center gap-1 cursor-not-allowed">
+                <span class="material-symbols-outlined text-[16px]">download</span> Simpan ke Perangkat
+            </button>
+        </div>
+        
+        <!-- Live Music Status Card -->
+        <div class="col-span-1 bg-white p-5 rounded-xl shadow-sm border border-outline-variant/20 flex flex-col justify-between gummy-depth">
+            <div class="flex justify-between items-start">
+                <div class="flex flex-col gap-1">
+                    <span class="text-[11px] font-bold text-primary tracking-wide">NOW PLAYING</span>
+                    <h3 class="font-bold text-[16px] text-on-surface">Foto Kita Blur</h3>
+                    <p class="text-[12px] text-on-surface-variant">Soundtrack Viral</p>
+                </div>
+                <span class="material-symbols-outlined text-primary animate-spin" style="animation-duration: 4s;">music_note</span>
+            </div>
+            <div class="w-full bg-primary-fixed h-1.5 rounded-full overflow-hidden mt-3">
+                <div id="music-progress" class="bg-primary h-full w-0 transition-all duration-300"></div>
+            </div>
+        </div>
+
+        <!-- Stats Card -->
+        <div class="col-span-1 bg-white p-5 rounded-xl shadow-sm border border-outline-variant/20 flex flex-col gap-2 gummy-depth">
+            <div class="w-8 h-8 rounded-full bg-primary-fixed-dim flex items-center justify-center">
+                <span class="material-symbols-outlined text-primary text-[20px]">photo_camera</span>
+            </div>
+            <h3 class="font-bold text-[16px] text-on-surface">Total Simpan Permanen 💾</h3>
+            <p id="capture-count" class="text-[20px] font-bold text-primary">0 <span class="text-[12px] text-on-surface-variant font-normal">photos saved</span></p>
+        </div>
+    </section>
+</main>
+
+<script>
+    const video = document.getElementById('webcam');
+    const blurSlider = document.getElementById('blur-slider');
+    const blurValue = document.getElementById('blur-value');
+    const captureBtn = document.getElementById('capture-btn');
+    const reticle = document.getElementById('reticle');
+    const filterOverlay = document.getElementById('filter-overlay');
+    const activeModeTag = document.getElementById('active-mode-tag');
+    const captureCountEl = document.getElementById('capture-count');
+    
+    const previewImg = document.getElementById('preview-img');
+    const previewPlaceholder = document.getElementById('preview-placeholder');
+    const downloadBtn = document.getElementById('download-btn');
+
+    const bgMusic = document.getElementById('bg-music');
+    const musicToggleBtn = document.getElementById('music-toggle-btn');
+    const musicIcon = document.getElementById('music-icon');
+    const musicProgress = document.getElementById('music-progress');
+
+    let currentBlurIntensity = 40; 
+    let isPeaceSignDetected = false;
+    let activeFilter = 'original';
+    let photoCount = 0;
+    let tempPhotoDataURL = null; 
+
+    const filters = {
+        original: { name: 'ORIGINAL', overlayColor: 'transparent', cssFilter: 'brightness(1.05) contrast(1.05)' },
+        softmint: { name: 'SOFT MINT', overlayColor: 'rgba(143, 246, 208, 0.25)', cssFilter: 'brightness(1.1) contrast(1.02) saturate(1.1)' },
+        honeybee: { name: 'HONEY BEE', overlayColor: 'rgba(229, 231, 150, 0.25)', cssFilter: 'brightness(1.08) contrast(1.05) sepia(0.15)' },
+        dreampink: { name: 'DREAM PINK', overlayColor: 'rgba(255, 133, 193, 0.25)', cssFilter: 'brightness(1.1) contrast(1.0) saturate(1.2)' }
+    };
+
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: "user" } })
+        .then(stream => { video.srcObject = stream; video.play(); })
+        .catch(err => alert("Akses kamera ditolak."));
+    }
+
+    function updateCameraStyles() {
+        let currentFilterData = filters[activeFilter];
+        filterOverlay.style.backgroundColor = currentFilterData.overlayColor;
+        activeModeTag.textContent = `MODE: ${currentFilterData.name}`;
+
+        if (isPeaceSignDetected) {
+            let blurRadius = currentBlurIntensity / 3;
+            video.style.filter = `blur(${blurRadius}px) ${currentFilterData.cssFilter}`;
+        } else {
+            video.style.filter = `blur(0px) ${currentFilterData.cssFilter}`;
+        }
+    }
+
+    blurSlider.addEventListener('input', (e) => {
+        currentBlurIntensity = e.target.value;
+        blurValue.textContent = `${currentBlurIntensity}%`;
+        updateCameraStyles();
+    });
+
+    function applyFilterSelection(filterName, clickedBtnId) {
+        ['btn-softmint', 'btn-honeybee', 'btn-dreampink'].forEach(id => {
+            document.getElementById(id).classList.remove('border-slate-700');
+            document.getElementById(id).classList.add('border-transparent');
+        });
+
+        if (activeFilter === filterName) {
+            activeFilter = 'original';
+        } else {
+            activeFilter = filterName;
+            document.getElementById(clickedBtnId).classList.remove('border-transparent');
+            document.getElementById(clickedBtnId).classList.add('border-slate-700');
+        }
+        updateCameraStyles();
+    }
+
+    document.getElementById('btn-softmint').addEventListener('click', () => applyFilterSelection('softmint', 'btn-softmint'));
+    document.getElementById('btn-honeybee').addEventListener('click', () => applyFilterSelection('honeybee', 'btn-honeybee'));
+    document.getElementById('btn-dreampink').addEventListener('click', () => applyFilterSelection('dreampink', 'btn-dreampink'));
+
+    const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+    hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+
+    hands.onResults((results) => {
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            const landmarks = results.multiHandLandmarks[0];
+            if (landmarks[8].y < landmarks[6].y && landmarks[12].y < landmarks[10].y && landmarks[16].y > landmarks[6].y && landmarks[20].y > landmarks[6].y) {
+                isPeaceSignDetected = true;
+            } else {
+                isPeaceSignDetected = false;
+            }
+            reticle.style.display = 'flex';
+            reticle.style.left = `${(1 - landmarks[0].x) * 100}%`;
+            reticle.style.top = `${landmarks[0].y * 100}%`;
+        } else {
+            isPeaceSignDetected = false;
+            reticle.style.display = 'none';
+        }
+        updateCameraStyles();
+    });
+
+    const cameraUtils = new Camera(video, { onFrame: async () => { await hands.send({ image: video }); }, width: 640, height: 480 });
+    cameraUtils.start();
+
+    // Capture & Pindahkan Ke Preview Tanpa Database
+    captureBtn.addEventListener('click', () => {
+        const flash = document.createElement('div');
+        flash.className = 'absolute inset-0 bg-white z-50 pointer-events-none opacity-100';
+        video.parentElement.appendChild(flash);
+        setTimeout(() => {
+            flash.style.opacity = '0';
+            flash.style.transition = 'opacity 400ms ease-out';
+            setTimeout(() => flash.remove(), 400);
+        }, 50);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth || 1280;
+        canvas.height = video.videoHeight || 720;
+        const ctx = canvas.getContext('2d');
+
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = canvas.width;
+        tempCanvas.height = canvas.height;
+        const tempCtx = tempCanvas.getContext('2d');
+
+        let filterData = filters[activeFilter];
+        let blurRad = isPeaceSignDetected ? currentBlurIntensity / 3 : 0;
+        tempCtx.filter = `blur(${blurRad}px) ${filterData.cssFilter}`;
+        tempCtx.drawImage(canvas, 0, 0);
+
+        if (filterData.overlayColor !== 'transparent') {
+            tempCtx.fillStyle = filterData.overlayColor;
+            tempCtx.globalCompositeOperation = 'color';
+            tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+        }
+
+        tempPhotoDataURL = tempCanvas.toDataURL('image/jpeg', 0.9);
+        
+        previewPlaceholder.classList.add('hidden');
+        previewImg.src = tempPhotoDataURL;
+        previewImg.classList.remove('hidden');
+
+        downloadBtn.removeAttribute('disabled');
+        downloadBtn.classList.remove('bg-slate-300', 'cursor-not-allowed');
+        downloadBtn.classList.add('bg-primary', 'hover:scale-105');
+    });
+
+    // Simpan Permanen ke Device
+    downloadBtn.addEventListener('click', () => {
+        if (!tempPhotoDataURL) return;
+
+        const downloadLink = document.createElement('a');
+        downloadLink.href = tempPhotoDataURL;
+        downloadLink.download = `KINZCam_${Date.now()}.jpg`;
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        document.body.removeChild(downloadLink);
+
+        photoCount++;
+        captureCountEl.innerHTML = `${photoCount} <span class="text-[12px] text-on-surface-variant font-normal">photos saved</span>`;
+    });
+
+    // Kontrol Widget Musik
+    musicToggleBtn.addEventListener('click', () => {
+        if (bgMusic.paused) {
+            bgMusic.play();
+            musicIcon.textContent = 'pause';
+            musicToggleBtn.classList.add('bg-primary', 'text-white');
+        } else {
+            bgMusic.pause();
+            musicIcon.textContent = 'play_arrow';
+            musicToggleBtn.classList.remove('bg-primary', 'text-white');
+        }
+    });
+
+    bgMusic.addEventListener('timeupdate', () => {
+        const percentage = (bgMusic.currentTime / bgMusic.duration) * 100;
+        musicProgress.style.width = `${percentage}%`;
+    });
+</script>
+</body>
+</html>
